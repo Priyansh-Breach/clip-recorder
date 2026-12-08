@@ -33,5 +33,25 @@ await page.waitForFunction(() => !el.bar.hidden, null, { timeout: 20000 });
 await page.evaluate(() => el.trash.click());
 await page.waitForFunction(() => el.status.textContent.includes('discarded'));
 assert(await page.evaluate(() => el.done.hidden && !recorder));
+// phone page: pairs, sends the cropped square, crop moves, camera switch keeps the link
+await page.selectOption('#source', 'phone');
+await page.waitForFunction(() => el.link.textContent.includes('#'), null, { polling: 500 });
+const phone = await ctx.newPage();
+phone.on('pageerror', e => errors.push(e.message));
+await phone.goto('http://localhost:4318/phone.html#' + await page.evaluate(() => el.link.textContent.split('#')[1]));
+await page.waitForFunction(() => el.cam.videoWidth === 640 && el.cam.videoHeight === 640, null, { polling: 500, timeout: 20000 });
+await phone.fill('#size', '40');
+const box = await phone.locator('#wrap').boundingBox();
+await phone.mouse.move(box.x + 5, box.y + 5);
+await phone.mouse.down();
+await phone.mouse.up();
+const c = await phone.evaluate(() => ({ ...crop, ring: ring.getBoundingClientRect().left - wrap.getBoundingClientRect().left }));
+console.log('crop', c);
+assert(c.d === 0.4 && c.x < 0.3 && c.y < 0.3 && c.ring >= 0); // moved to the corner, clamped inside
+await phone.click('#flip');
+await phone.waitForFunction(() => !front && v.videoWidth > 0 && v.srcObject.active);
+await phone.waitForTimeout(1500);
+assert(await phone.evaluate(() => g.getImageData(320, 320, 1, 1).data[3] === 255)); // still drawing frames
+assert(await phone.evaluate(() => s.textContent) === 'Link: connected' && !errors.length, errors.join());
 console.log('OK');
 await ctx.close();

@@ -4,29 +4,82 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Phone camera</title>
 <style>
-  body { margin: 0; background: #111; color: #eee; font: 16px system-ui, sans-serif; text-align: center; }
-  video { width: 100%; max-height: 80vh; transform: scaleX(-1); }
-  p { padding: 0 16px; }
+  body { margin: 0; padding: 12px; background: #111; color: #eee; font: 16px system-ui, sans-serif; text-align: center; }
+  #wrap { position: relative; display: inline-block; touch-action: none; overflow: hidden; border-radius: 12px; }
+  video { display: block; max-width: 100%; max-height: 65vh; }
+  /* The huge shadow dims everything outside the circle. */
+  #ring { position: absolute; border-radius: 50%; border: 2px solid #fff; box-sizing: border-box;
+          box-shadow: 0 0 0 100vmax #0009; pointer-events: none; }
+  label { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 14px 0; }
+  input { flex: 1; max-width: 240px; }
+  button { font: inherit; padding: 12px 20px; border: 0; border-radius: 10px; background: #eee; color: #111; }
+  p { margin: 12px 0; }
 </style>
-<video id="v" autoplay muted playsinline></video>
 <p id="s" role="status">Starting camera…</p>
+<div id="wrap"><video id="v" autoplay muted playsinline></video><div id="ring"></div></div>
+<label>Circle size <input id="size" type="range" min="20" max="100" value="100"></label>
+<button id="flip">Switch camera</button>
+<p>Drag the circle to choose what the recorder shows.</p>
 <script src="vendor/peerjs.min.js"></script>
 <script>
-  const s = document.getElementById('s');
+  const [s, wrap, v, ring, size, flip] = ['s', 'wrap', 'v', 'ring', 'size', 'flip'].map(i => document.getElementById(i));
   const id = location.hash.slice(1);
+  const crop = { x: .5, y: .5, d: 1 }; // centre as a fraction of the frame, diameter as a fraction of its short side
+  let front = true;
+
+  function layout() {
+    const w = wrap.clientWidth, h = wrap.clientHeight, px = crop.d * Math.min(w, h);
+    if (!w) return;
+    crop.x = Math.min(Math.max(crop.x, px / 2 / w), 1 - px / 2 / w); // keep the circle inside the frame
+    crop.y = Math.min(Math.max(crop.y, px / 2 / h), 1 - px / 2 / h);
+    ring.style.cssText = `width:${px}px;height:${px}px;left:${crop.x * w - px / 2}px;top:${crop.y * h - px / 2}px`;
+  }
+  function drag(e) {
+    if (!e.buttons && e.pointerType === 'mouse') return;
+    const r = wrap.getBoundingClientRect();
+    crop.x = (e.clientX - r.left) / r.width;
+    crop.y = (e.clientY - r.top) / r.height;
+    layout();
+  }
+  wrap.onpointerdown = wrap.onpointermove = drag;
+  size.oninput = () => { crop.d = size.value / 100; layout(); };
+  v.onresize = onresize = layout;
+
+  // The recorder gets this square, not the raw camera, so cropping and switching cameras need nothing from it.
+  const out = document.createElement('canvas');
+  out.width = out.height = 640;
+  const g = out.getContext('2d');
+  (function draw() {
+    const vw = v.videoWidth, vh = v.videoHeight, side = crop.d * Math.min(vw, vh);
+    if (vw) {
+      // The preview is mirrored for the front camera, so the circle's x maps to the other side of the real frame.
+      // The recorder always mirrors its bubble; pre-flip the back camera so text there reads the right way.
+      g.setTransform(front ? 1 : -1, 0, 0, 1, front ? 0 : 640, 0);
+      g.drawImage(v, (front ? 1 - crop.x : crop.x) * vw - side / 2, crop.y * vh - side / 2, side, side, 0, 0, 640, 640);
+    }
+    requestAnimationFrame(draw);
+  })();
+
+  async function startCamera() {
+    try {
+      v.srcObject?.getTracks().forEach(t => t.stop()); // most phones cannot open two cameras at once
+      v.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: front ? 'user' : 'environment', width: { ideal: 1280 } } });
+      v.style.transform = front ? 'scaleX(-1)' : '';
+      return true;
+    } catch (e) { s.textContent = 'Camera: ' + e.message; }
+  }
+  flip.onclick = () => { front = !front; startCamera(); };
+
   (async () => {
     if (!id) return s.textContent = 'Open this page by scanning the code shown in the recorder.';
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } } });
-      document.getElementById('v').srcObject = stream;
-      navigator.wakeLock?.request('screen').catch(() => {}); // a sleeping screen stops the camera
-      const peer = new Peer();
-      peer.on('error', e => s.textContent = e.message);
-      peer.on('open', () => {
-        const pc = peer.call(id, stream).peerConnection;
-        pc.onconnectionstatechange = () => s.textContent = 'Link: ' + pc.connectionState;
-      });
-    } catch (e) { s.textContent = 'Camera: ' + e.message; }
+    if (!await startCamera()) return;
+    navigator.wakeLock?.request('screen').catch(() => {}); // a sleeping screen stops the camera
+    const peer = new Peer();
+    peer.on('error', e => s.textContent = e.message);
+    peer.on('open', () => {
+      const pc = peer.call(id, out.captureStream(30)).peerConnection;
+      pc.onconnectionstatechange = () => s.textContent = 'Link: ' + pc.connectionState;
+    });
   })();
 </script>
 </html>
