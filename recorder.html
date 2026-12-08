@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clip recorder</title>
+<style id="css">
+  body { font: 15px/1.5 system-ui, sans-serif; background: #f3f2ef; color: #1d1d22; margin: 0; }
+  .card { width: min(360px, calc(100vw - 32px)); margin: 48px auto; padding: 24px; box-sizing: border-box; background: #fff;
+          border-radius: 16px; box-shadow: 0 8px 32px #0002; display: grid; gap: 14px; }
+  #done { width: min(760px, calc(100vw - 32px)); }
+  h1 { margin: 0; font-size: 20px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+         padding: 10px 12px; border: 1px solid #ddd; border-radius: 10px; }
+  select { font: inherit; border: 0; background: none; color: inherit; text-align: right; }
+  button, a.primary { font: inherit; border: 0; border-radius: 10px; padding: 12px; cursor: pointer;
+                      background: #eee; color: inherit; text-align: center; text-decoration: none; }
+  .primary { background: #f0532d !important; color: #fff !important; font-weight: 600; }
+  :focus-visible { outline: 2px solid #1d1d22; outline-offset: 2px; }
+  #qr svg { display: block; margin: 0 auto; }
+  #link, .hint, #status { font-size: 13px; color: #666; margin: 0; word-break: break-all; }
+  #result { width: 100%; border-radius: 12px; background: #000; }
+
+  /* The floating part: lives in the card as a preview, moves to the always-on-top window while recording. */
+  #float { position: relative; display: grid; justify-items: center; gap: 10px; padding: 10px; }
+  #bubble { width: 200px; height: 200px; border-radius: 50%; overflow: hidden; background: #000; box-shadow: 0 4px 16px #0004; }
+  #cam { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  #count { position: absolute; inset: 0; display: grid; place-items: center; font-size: 96px; font-weight: 700;
+           color: #fff; background: #0008; }
+  #bar { display: flex; align-items: center; gap: 6px; padding: 6px; background: #1d1d22; color: #fff; border-radius: 999px; }
+  #bar button { width: 36px; height: 36px; padding: 0; border-radius: 50%; background: #3a3a42; color: #fff; }
+  #bar #stop { background: #f0532d; }
+  #time { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+  [hidden] { display: none !important; }
+</style>
+<main id="setup" class="card">
+  <h1>Clip</h1>
+  <label class="row">Camera
+    <select id="source">
+      <option value="none">No camera</option>
+      <option value="local">This computer</option>
+      <option value="phone">My phone</option>
+    </select>
+  </label>
+  <label class="row">Microphone <input type="checkbox" id="mic" checked></label>
+  <div id="pair" hidden>
+    <p class="hint">Scan with your phone and allow camera access. Keep the page open on the phone.</p>
+    <div id="qr"></div>
+    <p id="link"></p>
+  </div>
+  <div id="stage">
+    <div id="float">
+      <div id="bubble" hidden><video id="cam" autoplay muted playsinline></video></div>
+      <div id="count" hidden></div>
+      <div id="bar" hidden>
+        <button id="stop" title="Stop" aria-label="Stop recording">■</button>
+        <span id="time">0:00</span>
+        <button id="pause" title="Pause" aria-label="Pause recording">❚❚</button>
+        <button id="trash" title="Discard" aria-label="Discard recording">✕</button>
+      </div>
+    </div>
+  </div>
+  <button id="rec" class="primary">Start recording</button>
+  <p class="hint">The camera and controls float above every window. Share your <b>Entire screen</b> to have the camera in the video.</p>
+  <p id="status" role="status"></p>
+</main>
+<main id="done" class="card" hidden>
+  <h1>Your recording</h1>
+  <video id="result" controls></video>
+  <a id="save" class="primary">Download</a>
+  <button id="again">Record another</button>
+</main>
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="recorder.js"></script>
+</html>

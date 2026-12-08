@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone camera</title>
+<style>
+  body { margin: 0; background: #111; color: #eee; font: 16px system-ui, sans-serif; text-align: center; }
+  video { width: 100%; max-height: 80vh; transform: scaleX(-1); }
+  p { padding: 0 16px; }
+</style>
+<video id="v" autoplay muted playsinline></video>
+<p id="s" role="status">Starting camera…</p>
+<script src="vendor/peerjs.min.js"></script>
+<script>
+  const s = document.getElementById('s');
+  const id = location.hash.slice(1);
+  (async () => {
+    if (!id) return s.textContent = 'Open this page by scanning the code shown in the recorder.';
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } } });
+      document.getElementById('v').srcObject = stream;
+      navigator.wakeLock?.request('screen').catch(() => {}); // a sleeping screen stops the camera
+      const peer = new Peer();
+      peer.on('error', e => s.textContent = e.message);
+      peer.on('open', () => {
+        const pc = peer.call(id, stream).peerConnection;
+        pc.onconnectionstatechange = () => s.textContent = 'Link: ' + pc.connectionState;
+      });
+    } catch (e) { s.textContent = 'Camera: ' + e.message; }
+  })();
+</script>
+</html>
